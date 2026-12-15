@@ -1,4 +1,5 @@
 import { Gitlab } from '@gitbeaker/rest';
+import { normalizeBaseUrl } from './utils.js';
 
 class GitLabAPI {
   constructor(accountManager) {
@@ -6,60 +7,57 @@ class GitLabAPI {
   }
 
   async getClient(accountId) {
+    const account = await this.accountManager.getAccount(accountId);
+    if (!account) throw new Error('Account not found');
     const token = await this.accountManager.getToken(accountId);
-    const account = (await this.accountManager.getAccounts()).find(a => a.id === accountId);
-    const host = account.baseUrl || 'https://gitlab.com';
+    if (!token) throw new Error('Access token not found in keychain');
+    const host = normalizeBaseUrl(account.baseUrl, 'https://gitlab.com');
     return new Gitlab({
       host,
       token,
+      queryTimeout: 15000,
     });
   }
 
-  async getUserProjects(accountId) {
-    const gitlab = await this.getClient(accountId);
-    const projects = await gitlab.Projects.all({ owned: true });
-    return projects;
-  }
-
-  async getGroupProjects(accountId, groupId) {
-    const gitlab = await this.getClient(accountId);
-    const projects = await gitlab.GroupProjects.all(groupId);
-    return projects;
+  mapState(state) {
+    if (state === 'open') return 'opened';
+    if (state === 'closed') return 'closed';
+    if (state === 'all') return 'all';
+    return state || 'opened';
   }
 
   async createIssue(accountId, projectId, title, description = '') {
     const gitlab = await this.getClient(accountId);
-    const issue = await gitlab.Issues.create(projectId, {
-      title,
+    return await gitlab.Issues.create(projectId, title, {
       description,
     });
-    return issue;
   }
 
   async getIssues(accountId, projectId, state = 'opened') {
     const gitlab = await this.getClient(accountId);
     const issues = await gitlab.Issues.all({
       projectId,
-      state,
+      state: this.mapState(state),
+      perPage: 50,
     });
-    return issues;
+    return Array.isArray(issues) ? issues : [];
   }
 
   async getMergeRequests(accountId, projectId, state = 'opened') {
     const gitlab = await this.getClient(accountId);
     const mrs = await gitlab.MergeRequests.all({
       projectId,
-      state,
+      state: this.mapState(state),
+      perPage: 50,
     });
-    return mrs;
+    return Array.isArray(mrs) ? mrs : [];
   }
 
   async createMergeRequest(accountId, projectId, title, sourceBranch, targetBranch, description = '') {
     const gitlab = await this.getClient(accountId);
-    const mr = await gitlab.MergeRequests.create(projectId, sourceBranch, targetBranch, title, {
+    return await gitlab.MergeRequests.create(projectId, sourceBranch, targetBranch, title, {
       description,
     });
-    return mr;
   }
 }
 

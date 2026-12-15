@@ -3,20 +3,37 @@
   "type": "module",
   "productName": "GitDock",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "Compact, keyboard-first desktop Git client for developers",
   "main": ".vite/build/main.js",
   "private": true,
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "start": "electron-forge start",
+    "build": "vite build --config vite.main.config.mjs && vite build --config vite.preload.config.mjs && vite build --config vite.renderer.config.mjs",
     "package": "electron-forge package",
     "make": "electron-forge make",
-    "publish": "electron-forge publish",
-    "lint": "echo \"No linting configured\""
+    "publish": "electron-forge publish"
   },
-  "keywords": [],
+  "keywords": [
+    "git",
+    "electron",
+    "desktop",
+    "github",
+    "gitlab",
+    "bitbucket",
+    "developer-tools"
+  ],
   "author": {
-    "name": "raj5ve",
-    "email": "bookllopublishing@gmail.com"
+    "name": "Araix Rand",
+    "email": "hi@araixrand.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/araix/gitdock.git"
+  },
+  "homepage": "https://github.com/araix/gitdock#readme",
+  "bugs": {
+    "url": "https://github.com/araix/gitdock/issues"
   },
   "license": "MIT",
   "devDependencies": {
@@ -25,7 +42,6 @@
     "@electron-forge/maker-rpm": "^7.11.1",
     "@electron-forge/maker-squirrel": "^7.11.1",
     "@electron-forge/maker-zip": "^7.11.1",
-    "@electron-forge/plugin-auto-unpack-natives": "^7.11.1",
     "@electron-forge/plugin-fuses": "^7.11.1",
     "@electron-forge/plugin-vite": "^7.11.1",
     "@electron/fuses": "^1.8.0",
@@ -40,8 +56,6 @@
   "dependencies": {
     "@gitbeaker/rest": "^43.8.0",
     "@octokit/rest": "^22.0.1",
-    "diff2html": "^3.4.56",
-    "electron-squirrel-startup": "^1.0.1",
     "electron-store": "^11.0.2",
     "fuse.js": "^7.3.0",
     "keytar": "^7.9.0",

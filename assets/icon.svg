@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="GitDock app icon">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22283a" />
+      <stop offset="100%" stop-color="#0d1017" />
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="22%" r="62%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.38" />
+      <stop offset="55%" stop-color="#2563eb" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#0d1017" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="dockGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#4f8ef7" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <linearGradient id="nodeBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.02" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded app icon base (macOS squircle proportion) -->
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="url(#bgGrad)" />
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="url(#glowGrad)" />
+  <rect x="98" y="98" width="828" height="828" rx="186" fill="none" stroke="url(#rimGrad)" stroke-width="4" />
+
+  <!-- Dock anchor bar -->
+  <rect x="266" y="694" width="492" height="62" rx="31" fill="url(#dockGrad)" />
+
+  <!-- Git trunk line (connects dock left node to top-left node) -->
+  <path d="M388 618 L388 334" stroke="#f1f5f9" stroke-width="58" stroke-linecap="round" />
+
+  <!-- Curved Git branch sweeping from trunk to top-right node -->
+  <path d="M388 538 C388 456 636 482 636 376" fill="none" stroke="#93c5fd" stroke-width="54" stroke-linecap="round" />
+
+  <!-- Top-left node (ring with dark core) -->
+  <circle cx="388" cy="316" r="82" fill="#f8fafc" />
+  <circle cx="388" cy="316" r="34" fill="#141824" />
+
+  <!-- Top-right branch node (luminous blue ring with dark core) -->
+  <circle cx="636" cy="364" r="78" fill="url(#nodeBlue)" />
+  <circle cx="636" cy="364" r="32" fill="#141824" />
+
+  <!-- Dock junction node -->
+  <circle cx="388" cy="608" r="64" fill="#f8fafc" />
+  <circle cx="388" cy="608" r="24" fill="#141824" />
+</svg>

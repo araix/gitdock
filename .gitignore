@@ -87,6 +87,19 @@ typings/
 
 # Vite
 .vite/
+dist/
 
 # Electron-Forge
 out/
+release/
+
+# Signing certs & private keys (never commit)
+*.p12
+*.pfx
+*.cer
+*.crt
+*.key
+*.pem
+*.mobileprovision
+*.env.*
+!.env.example

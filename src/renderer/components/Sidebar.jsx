@@ -1,224 +1,444 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import useRepoStore from '../store/repoStore';
 import useStore from '../hooks/useStore';
 import useGit from '../hooks/useGit';
+import { getBasename } from '../utils/helpers';
+import AssignAccountModal from './AssignAccountModal';
+import Logo from './Logo';
+import {
+  IconFolder,
+  IconPlus,
+  IconUser,
+  IconSun,
+  IconMoon,
+  IconSearch,
+  IconMore,
+  IconEdit,
+  IconLink,
+  IconTrash,
+  IconExternal,
+  IconAlert,
+  IconSettings,
+} from './Icons';
+
+const isMac = window.electronAPI?.platform === 'darwin';
 
 const Sidebar = () => {
-  const { currentRepo, status, recentFolders, setShowAccountsModal, setCurrentRepo } = useRepoStore();
-  const { loadRecentFolders, removeProject, renameProject } = useStore();
+  const currentRepo = useRepoStore((s) => s.currentRepo);
+  const status = useRepoStore((s) => s.status);
+  const recentFolders = useRepoStore((s) => s.recentFolders);
+  const accounts = useRepoStore((s) => s.accounts);
+  const sidebarCollapsed = useRepoStore((s) => s.sidebarCollapsed);
+  const setShowAccountsModal = useRepoStore((s) => s.setShowAccountsModal);
+  const openSettingsModal = useRepoStore((s) => s.openSettingsModal);
+  const settings = useRepoStore((s) => s.settings);
+  const setCurrentRepo = useRepoStore((s) => s.setCurrentRepo);
+  const theme = useRepoStore((s) => s.theme);
+  const addToast = useRepoStore((s) => s.addToast);
+  const requestConfirm = useRepoStore((s) => s.requestConfirm);
+
+  const { loadRecentFolders, removeProject, renameProject, revealPath, updateSettings } = useStore();
   const { setRepo } = useGit();
-  
+
   const [renamingPath, setRenamingPath] = useState(null);
   const [newName, setNewName] = useState('');
+  const [filter, setFilter] = useState('');
   const [contextMenu, setContextMenu] = useState(null);
+  const [assigningProject, setAssigningProject] = useState(null);
+  const renameSubmittingRef = useRef(false);
 
+  // Close context menu on click/escape/resize
   useEffect(() => {
-    const handleClick = () => setContextMenu(null);
-    window.addEventListener('click', handleClick);
-    return () => window.removeEventListener('click', handleClick);
+    const close = () => setContextMenu(null);
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
+  // Update tray status safely (re-runs when menu bar title preference changes)
   useEffect(() => {
-    loadRecentFolders();
-  }, [loadRecentFolders]);
+    const trayStatus = currentRepo
+      ? `${currentRepo.name} (${status?.detached ? 'detached' : status?.current || '—'})`
+      : '';
+    window.electronAPI?.tray?.setStatus(trayStatus).catch(() => {});
+  }, [currentRepo, status, settings.showTrayTitle]);
 
-  useEffect(() => {
-    const trayStatus = currentRepo ? `GitDock - ${currentRepo.name} (${status?.current || 'unknown'})` : 'GitDock - No repo';
-    window.electronAPI.tray.setStatus(trayStatus);
-  }, [currentRepo, status]);
+  const filteredFolders = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return recentFolders;
+    return recentFolders.filter(
+      (f) => f.name?.toLowerCase().includes(q) || f.path?.toLowerCase().includes(q)
+    );
+  }, [recentFolders, filter]);
 
-  const handleContextMenu = (e, repo) => {
+  const openContextMenu = (e, repo) => {
     e.preventDefault();
-    setContextMenu({
-      repo,
-      x: e.clientX,
-      y: e.clientY
-    });
+    e.stopPropagation();
+    const menuWidth = 188;
+    const menuHeight = 148;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rawX = e.type === 'contextmenu' ? e.clientX : rect.left;
+    const rawY = e.type === 'contextmenu' ? e.clientY : rect.bottom + 2;
+    const x = Math.min(rawX, Math.max(8, window.innerWidth - menuWidth - 8));
+    const y = Math.min(rawY, Math.max(8, window.innerHeight - menuHeight - 8));
+    setContextMenu({ repo, x, y });
   };
 
   const handleOpenFolder = async () => {
     const result = await window.electronAPI.folders.open();
-    if (result.success) {
-      await setRepo(result.data.path);
-    } else if (result.error !== 'User canceled') {
-      alert(result.error);
+    if (result?.success) {
+      await loadRecentFolders();
+      const openRes = await setRepo(result.data.path);
+      if (openRes && !openRes.success) {
+        addToast(openRes.error || 'Opened folder, but failed to read Git status', 'error');
+      } else {
+        addToast(`Opened ${result.data.name}`, 'success', 2200);
+      }
+    } else if (result?.error && result.error !== 'User canceled') {
+      addToast(result.error, 'error');
     }
   };
 
   const handleSelectRepo = async (repo) => {
-    await setRepo(repo.path);
-  };
-
-  const handleRemoveProject = async (e, path) => {
-    e.stopPropagation();
-    if (confirm('Remove this project from GitDock? (File remains on disk)')) {
-      const result = await removeProject(path);
-      if (result.success && currentRepo?.path === path) {
-        setCurrentRepo(null);
+    if (repo.missing) {
+      const remove = await requestConfirm({
+        title: 'Folder not found',
+        message: `"${repo.path}" no longer exists on disk. Remove it from GitDock?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      });
+      if (remove) {
+        await removeProject(repo.path);
+        if (currentRepo?.path === repo.path) setCurrentRepo(null);
       }
+      return;
+    }
+    const res = await setRepo(repo.path);
+    if (res && !res.success) {
+      addToast(res.error || 'Failed to open repository', 'error');
     }
   };
 
-  const startRename = (e, repo) => {
-    e.stopPropagation();
+  const handleRemoveProject = async (repo) => {
+    const confirmed = await requestConfirm({
+      title: 'Remove project from GitDock?',
+      message: `"${repo.name}" will be removed from your recent list. Files on disk will remain untouched.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    const result = await removeProject(repo.path);
+    if (result?.success) {
+      if (currentRepo?.path === repo.path) {
+        setCurrentRepo(null);
+      }
+      addToast(`Removed ${repo.name}`, 'info', 2200);
+    } else {
+      addToast(result?.error || 'Failed to remove project', 'error');
+    }
+  };
+
+  const startRename = (repo) => {
+    renameSubmittingRef.current = false;
     setRenamingPath(repo.path);
     setNewName(repo.name);
   };
 
-  const handleRename = async (e) => {
+  const handleRenameSubmit = async (e) => {
     e.preventDefault();
-    if (!newName.trim() || newName === renamingPath.split('/').pop()) {
+    if (renameSubmittingRef.current) return;
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === getBasename(renamingPath)) {
       setRenamingPath(null);
       return;
     }
 
-    const result = await renameProject(renamingPath, newName.trim());
-    if (result.success) {
+    renameSubmittingRef.current = true;
+    const result = await renameProject(renamingPath, trimmed);
+    renameSubmittingRef.current = false;
+
+    if (result?.success) {
       if (currentRepo?.path === renamingPath) {
-        setRepo(result.data.path);
+        await setRepo(result.data.path);
       }
       setRenamingPath(null);
+      addToast(`Renamed to ${result.data.name}`, 'success', 2200);
     } else {
-      alert(result.error);
+      addToast(result?.error || 'Failed to rename folder', 'error');
     }
   };
 
+  if (sidebarCollapsed) return null;
+
   return (
-    <div className="w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col h-screen select-none">
-      <div className="p-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
-            GD
-          </div>
-          <h1 className="text-lg font-bold tracking-tight">GitDock</h1>
+    <aside
+      aria-label="Repositories"
+      className="w-56 shrink-0 bg-bg-sidebar border-r border-border-main flex flex-col select-none"
+    >
+      {/* Top bar (draggable on macOS) */}
+      <div
+        className={`h-10 shrink-0 border-b border-border-main flex items-center justify-between px-2.5 app-drag ${
+          isMac ? 'pl-[74px]' : ''
+        }`}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Logo size={20} />
+          <span className="text-xs font-semibold tracking-tight text-text-main truncate">
+            GitDock
+          </span>
         </div>
         <button
-          onClick={() => setShowAccountsModal(true)}
-          className="p-2 hover:bg-zinc-800 rounded-lg transition-colors text-zinc-400 hover:text-white"
-          title="Accounts"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="px-4 mb-4">
-        <button
+          type="button"
           onClick={handleOpenFolder}
-          className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 transition-all rounded-xl font-medium shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2"
+          className="app-no-drag p-1 rounded hover:bg-bg-hover text-text-secondary hover:text-text-main transition-colors"
+          title="Open or initialize repository"
+          aria-label="Add repository"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-          </svg>
-          Add Project
+          <IconPlus className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 space-y-6">
-        {currentRepo && (
-          <div className="px-2">
-            <div className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-2">Active</div>
-            <div className="p-3 bg-zinc-800/50 rounded-xl border border-white/5 shadow-sm">
-              <div className="font-semibold truncate">{currentRepo.name}</div>
-              <div className="text-sm text-indigo-400 mt-1 flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 20l4-16m2 16l4-16" />
-                </svg>
-                {status?.current || 'unknown'}
-              </div>
-              {status && (
-                <div className="flex gap-2 mt-2">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${status.isClean ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'}`}>
-                    {status.isClean ? 'Clean' : 'Modified'}
-                  </span>
-                  {(status.ahead > 0 || status.behind > 0) && (
-                    <span className="px-2 py-0.5 bg-blue-500/10 text-blue-500 rounded-full text-[10px] font-bold">
-                      {status.ahead > 0 && `↑${status.ahead}`} {status.behind > 0 && `↓${status.behind}`}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+      {/* Filter input when several projects exist */}
+      {recentFolders.length > 3 && (
+        <div className="p-2 pb-1">
+          <div className="relative">
+            <IconSearch className="w-3 h-3 text-text-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter repos..."
+              aria-label="Filter repositories"
+              className="w-full h-7 pl-6 pr-2 bg-bg-input border border-border-main rounded text-[11px] text-text-main placeholder:text-text-muted focus:outline-none focus:border-primary"
+            />
           </div>
-        )}
+        </div>
+      )}
 
-        <div className="px-2 pb-4">
-          <div className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-2">Recent Projects</div>
-          <div className="space-y-1">
-            {recentFolders.length === 0 && (
-              <div className="px-2 text-sm text-zinc-600 italic">No recent repos</div>
-            )}
-            {recentFolders.map((repo, index) => (
-              <div
-                key={index}
-                className="group relative"
-              >
+      {/* Repository list */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-0.5">
+        <div className="px-2 pb-1 flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+            Repositories
+          </span>
+          <span className="text-[10px] font-mono text-text-muted">{recentFolders.length}</span>
+        </div>
+
+        {recentFolders.length === 0 ? (
+          <div className="px-2 py-4 text-center space-y-2">
+            <p className="text-[11px] text-text-muted">No repositories yet</p>
+            <button
+              type="button"
+              onClick={handleOpenFolder}
+              className="w-full py-1.5 px-2.5 bg-primary hover:bg-primary-hover text-white rounded text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <IconPlus className="w-3 h-3" />
+              Open Folder
+            </button>
+          </div>
+        ) : filteredFolders.length === 0 ? (
+          <div className="px-2 py-3 text-[11px] text-text-muted text-center">No matches</div>
+        ) : (
+          filteredFolders.map((repo) => {
+            const isActive = currentRepo?.path === repo.path;
+            const dirtyCount = isActive && status
+              ? status.staged.length + status.unstaged.length + (status.conflicted?.length || 0)
+              : 0;
+
+            return (
+              <div key={repo.path} className="group relative">
                 {renamingPath === repo.path ? (
-                  <form onSubmit={handleRename} className="p-2">
+                  <form onSubmit={handleRenameSubmit} className="px-1 py-0.5">
                     <input
                       autoFocus
                       type="text"
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      onBlur={() => setRenamingPath(null)}
-                      className="w-full bg-zinc-800 border border-indigo-500 rounded px-2 py-1 text-sm outline-none"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setRenamingPath(null);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!renameSubmittingRef.current) setRenamingPath(null);
+                      }}
+                      aria-label="New folder name"
+                      className="w-full h-7 px-2 bg-bg-input border border-primary rounded text-xs text-text-main outline-none font-mono"
                     />
                   </form>
                 ) : (
-                  <button
-                    onClick={() => handleSelectRepo(repo)}
-                    onContextMenu={(e) => handleContextMenu(e, repo)}
-                    className={`w-full text-left p-2 rounded-lg text-sm transition-all flex items-center gap-2 ${
-                      currentRepo?.path === repo.path ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                  <div
+                    onContextMenu={(e) => openContextMenu(e, repo)}
+                    className={`flex items-center rounded transition-colors border-l-2 ${
+                      isActive
+                        ? 'bg-bg-hover/90 border-primary text-text-main'
+                        : 'border-transparent text-text-secondary hover:bg-bg-hover/55 hover:text-text-main'
                     }`}
                   >
-                    <svg className="w-4 h-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                    </svg>
-                    <span className="truncate">{repo.name}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectRepo(repo)}
+                      className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 text-left"
+                      title={repo.missing ? `Missing: ${repo.path}` : repo.path}
+                    >
+                      {repo.missing ? (
+                        <IconAlert className="w-3.5 h-3.5 text-danger shrink-0" />
+                      ) : (
+                        <IconFolder
+                          className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-primary' : 'text-text-muted'}`}
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className={`text-xs truncate leading-tight ${isActive ? 'font-semibold' : 'font-medium'} ${repo.missing ? 'line-through opacity-70' : ''}`}>
+                          {repo.name}
+                        </div>
+                        {repo.assignedAccount ? (
+                          <div className="text-[10px] text-text-muted truncate leading-tight mt-0.5">
+                            {repo.assignedAccount.platform} · {repo.assignedAccount.name}
+                          </div>
+                        ) : isActive && status?.current ? (
+                          <div className="text-[10px] font-mono text-text-muted truncate leading-tight mt-0.5">
+                            {status.detached ? 'detached' : status.current}
+                          </div>
+                        ) : null}
+                      </div>
+                      {dirtyCount > 0 && (
+                        <span
+                          className="text-[10px] font-mono font-semibold text-warning shrink-0"
+                          title={`${dirtyCount} changed file${dirtyCount === 1 ? '' : 's'}`}
+                        >
+                          {dirtyCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => openContextMenu(e, repo)}
+                      className="p-1 mr-1 rounded text-text-muted hover:text-text-main hover:bg-bg-card opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                      aria-label={`Actions for ${repo.name}`}
+                      title="More actions"
+                    >
+                      <IconMore className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
-            ))}
-          </div>
-        </div>
+            );
+          })
+        )}
       </div>
 
+      {/* Compact bottom controls */}
+      <div className="p-1.5 border-t border-border-main flex items-center justify-between gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => setShowAccountsModal(true)}
+          className="flex-1 h-7 px-2 rounded hover:bg-bg-hover text-xs text-text-secondary hover:text-text-main flex items-center gap-1.5 transition-colors"
+        >
+          <IconUser className="w-3.5 h-3.5" />
+          <span>Accounts</span>
+          <span className="ml-auto text-[10px] font-mono text-text-muted bg-bg-card border border-border-main rounded px-1">
+            {accounts.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openSettingsModal('settings')}
+          className="h-7 w-7 rounded hover:bg-bg-hover text-text-secondary hover:text-text-main flex items-center justify-center transition-colors"
+          title="Settings & About (⌘,)"
+          aria-label="Open Settings"
+        >
+          <IconSettings className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
+          className="h-7 w-7 rounded hover:bg-bg-hover text-text-secondary hover:text-text-main flex items-center justify-center transition-colors"
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        >
+          {theme === 'dark' ? <IconSun className="w-3.5 h-3.5" /> : <IconMoon className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
+      {/* Viewport-clamped context menu */}
       {contextMenu && (
-        <div 
-          className="fixed z-50 bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden py-1 w-48"
+        <div
+          role="menu"
+          className="fixed z-[120] w-48 bg-bg-card border border-border-strong rounded-md shadow-xl py-1 animate-in"
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
-            onClick={(e) => {
-              startRename(e, contextMenu.repo);
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              startRename(contextMenu.repo);
               setContextMenu(null);
             }}
-            className="w-full text-left px-4 py-2 text-sm hover:bg-indigo-600 hover:text-white transition-colors flex items-center gap-3"
+            className="w-full px-3 py-1.5 text-left text-xs text-text-main hover:bg-bg-hover flex items-center gap-2 transition-colors"
           >
-            <svg className="w-4 h-4 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Rename Project
+            <IconEdit className="w-3.5 h-3.5 text-text-muted" />
+            Rename Folder
           </button>
-          <div className="h-px bg-zinc-800 my-1" />
           <button
-            onClick={(e) => {
-              handleRemoveProject(e, contextMenu.repo.path);
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setAssigningProject(contextMenu.repo);
               setContextMenu(null);
             }}
-            className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-red-500 hover:text-white transition-colors flex items-center gap-3"
+            className="w-full px-3 py-1.5 text-left text-xs text-text-main hover:bg-bg-hover flex items-center gap-2 transition-colors"
           >
-            <svg className="w-4 h-4 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
+            <IconLink className="w-3.5 h-3.5 text-text-muted" />
+            Assign Account
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              revealPath(contextMenu.repo.path);
+              setContextMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left text-xs text-text-main hover:bg-bg-hover flex items-center gap-2 transition-colors"
+          >
+            <IconExternal className="w-3.5 h-3.5 text-text-muted" />
+            Reveal in Folder
+          </button>
+          <div className="h-px bg-border-main my-1" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const target = contextMenu.repo;
+              setContextMenu(null);
+              handleRemoveProject(target);
+            }}
+            className="w-full px-3 py-1.5 text-left text-xs text-danger hover:bg-danger/10 flex items-center gap-2 transition-colors"
+          >
+            <IconTrash className="w-3.5 h-3.5" />
             Remove from GitDock
           </button>
         </div>
       )}
-    </div>
+
+      {assigningProject && (
+        <AssignAccountModal
+          project={assigningProject}
+          onClose={() => setAssigningProject(null)}
+        />
+      )}
+    </aside>
   );
 };
 

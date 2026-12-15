@@ -1,135 +1,194 @@
 import { useCallback } from 'react';
 import useRepoStore from '../store/repoStore';
+import { getBasename } from '../utils/helpers';
+
+const api = () => window.electronAPI;
 
 const useGit = () => {
-  const { setCurrentRepo, setStatus, setBranches } = useRepoStore();
-
-  const setRepo = useCallback(async (repoPath) => {
-    const result = await window.electronAPI.git.setRepo(repoPath);
-    if (result.success) {
-      setCurrentRepo({ path: repoPath, name: repoPath.split('/').pop() });
-      // Load initial status
-      await loadStatus();
-    }
-    return result;
-  }, [setCurrentRepo]);
+  const setCurrentRepo = useRepoStore((s) => s.setCurrentRepo);
+  const setStatus = useRepoStore((s) => s.setStatus);
+  const setBranches = useRepoStore((s) => s.setBranches);
+  const setRemoteOrigin = useRepoStore((s) => s.setRemoteOrigin);
 
   const loadStatus = useCallback(async () => {
-    const result = await window.electronAPI.git.status();
-    if (result.success) {
-      setStatus(result.data);
+    const res = await api().git.status();
+    if (res?.success) {
+      setStatus(res.data);
     }
-    return result;
+    return res;
   }, [setStatus]);
 
-  const stage = useCallback(async (files) => {
-    const result = await window.electronAPI.git.stage(files);
-    if (result.success) {
-      await loadStatus(); // Refresh status
+  const loadBranches = useCallback(async () => {
+    const res = await api().git.branches();
+    if (res?.success) {
+      setBranches(res.data);
     }
-    return result;
+    return res;
+  }, [setBranches]);
+
+  const getRemoteOrigin = useCallback(async (repoPath) => {
+    return await api().git.getRemoteOrigin(repoPath);
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    const [statusRes, branchRes, remoteRes] = await Promise.all([
+      api().git.status(),
+      api().git.branches(),
+      api().git.getRemoteOrigin(),
+    ]);
+    if (statusRes?.success) setStatus(statusRes.data);
+    if (branchRes?.success) setBranches(branchRes.data);
+    if (remoteRes?.success) setRemoteOrigin(remoteRes.data || null);
+    return statusRes;
+  }, [setStatus, setBranches, setRemoteOrigin]);
+
+  const setRepo = useCallback(async (repoPath) => {
+    const res = await api().git.setRepo(repoPath);
+    if (res?.success) {
+      setCurrentRepo({ path: repoPath, name: getBasename(repoPath) });
+      const [statusRes, branchRes, remoteRes] = await Promise.all([
+        api().git.status(),
+        api().git.branches(),
+        api().git.getRemoteOrigin(repoPath),
+      ]);
+      // Guard against stale async switch
+      if (useRepoStore.getState().currentRepo?.path === repoPath) {
+        if (statusRes?.success) setStatus(statusRes.data);
+        if (branchRes?.success) setBranches(branchRes.data);
+        if (remoteRes?.success) setRemoteOrigin(remoteRes.data || null);
+      }
+      return statusRes?.success ? statusRes : res;
+    }
+    return res;
+  }, [setCurrentRepo, setStatus, setBranches, setRemoteOrigin]);
+
+  const stage = useCallback(async (files) => {
+    const res = await api().git.stage(files);
+    if (res?.success) await loadStatus();
+    return res;
   }, [loadStatus]);
 
   const unstage = useCallback(async (files) => {
-    const result = await window.electronAPI.git.unstage(files);
-    if (result.success) {
-      await loadStatus();
-    }
-    return result;
-  }, []);
+    const res = await api().git.unstage(files);
+    if (res?.success) await loadStatus();
+    return res;
+  }, [loadStatus]);
 
-  const commit = useCallback(async (message) => {
-    const result = await window.electronAPI.git.commit(message);
-    if (result.success) {
-      await loadStatus();
+  const discard = useCallback(async (files) => {
+    const res = await api().git.discard(files);
+    if (res?.success) await loadStatus();
+    return res;
+  }, [loadStatus]);
+
+  const commit = useCallback(async (message, options) => {
+    const res = await api().git.commit(message, options);
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
     }
-    return result;
-  }, []);
+    return res;
+  }, [loadStatus, loadBranches]);
 
   const pull = useCallback(async () => {
-    const result = await window.electronAPI.git.pull();
-    if (result.success) {
-      await loadStatus();
+    const res = await api().git.pull();
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
     }
-    return result;
-  }, []);
+    return res;
+  }, [loadStatus, loadBranches]);
 
-  const push = useCallback(async () => {
-    const result = await window.electronAPI.git.push();
-    if (result.success) {
-      await loadStatus();
+  const push = useCallback(async (options) => {
+    const res = await api().git.push(options);
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
     }
-    return result;
-  }, []);
+    return res;
+  }, [loadStatus, loadBranches]);
 
-  const fetch = useCallback(async () => {
-    const result = await window.electronAPI.git.fetch();
-    if (result.success) {
-      await loadStatus();
+  const fetch = useCallback(async (options) => {
+    const res = await api().git.fetch(options);
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
     }
-    return result;
-  }, []);
-
-  const loadBranches = useCallback(async () => {
-    const result = await window.electronAPI.git.branches();
-    if (result.success) {
-      setBranches(result.data);
-    }
-    return result;
-  }, [setBranches]);
+    return res;
+  }, [loadStatus, loadBranches]);
 
   const checkout = useCallback(async (branch) => {
-    const result = await window.electronAPI.git.checkout(branch);
-    if (result.success) {
-      await loadStatus();
-      await loadBranches();
+    const res = await api().git.checkout(branch);
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
     }
-    return result;
-  }, []);
+    return res;
+  }, [loadStatus, loadBranches]);
 
   const createBranch = useCallback(async (name) => {
-    const result = await window.electronAPI.git.createBranch(name);
-    if (result.success) {
+    const res = await api().git.createBranch(name);
+    if (res?.success) {
+      await Promise.all([loadStatus(), loadBranches()]);
+    }
+    return res;
+  }, [loadStatus, loadBranches]);
+
+  const deleteBranch = useCallback(async (name, force = false) => {
+    const res = await api().git.deleteBranch(name, force);
+    if (res?.success) {
       await loadBranches();
     }
-    return result;
+    return res;
+  }, [loadBranches]);
+
+  const log = useCallback(async (limit = 50) => {
+    return await api().git.log(limit);
   }, []);
 
-  const deleteBranch = useCallback(async (name) => {
-    const result = await window.electronAPI.git.deleteBranch(name);
-    if (result.success) {
-      await loadBranches();
+  const showCommit = useCallback(async (hash) => {
+    return await api().git.showCommit(hash);
+  }, []);
+
+  const diff = useCallback(async (file, options) => {
+    return await api().git.diff(file, options);
+  }, []);
+
+  const readGitignore = useCallback(async () => {
+    return await api().git.readGitignore();
+  }, []);
+
+  const addToGitignore = useCallback(async (patterns, options) => {
+    const res = await api().git.addToGitignore(patterns, options);
+    if (res?.success) {
+      await loadStatus();
     }
-    return result;
-  }, []);
+    return res;
+  }, [loadStatus]);
 
-  const log = useCallback(async (limit = 20) => {
-    return await window.electronAPI.git.log(limit);
-  }, []);
-
-  const diff = useCallback(async (file) => {
-    return await window.electronAPI.git.diff(file);
-  }, []);
-
-  const getRemoteOrigin = useCallback(async () => {
-    return await window.electronAPI.git.getRemoteOrigin();
-  }, []);
+  const removeFromGitignore = useCallback(async (pattern) => {
+    const res = await api().git.removeFromGitignore(pattern);
+    if (res?.success) {
+      await loadStatus();
+    }
+    return res;
+  }, [loadStatus]);
 
   return {
     setRepo,
     loadStatus,
+    loadBranches,
+    refreshAll,
     stage,
     unstage,
+    discard,
     commit,
     pull,
     push,
     fetch,
-    loadBranches,
     checkout,
     createBranch,
     deleteBranch,
     log,
+    showCommit,
     diff,
+    readGitignore,
+    addToGitignore,
+    removeFromGitignore,
     getRemoteOrigin,
   };
 };

@@ -1,56 +1,272 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: oklch(0.6 0.18 250);
-  --color-primary-hover: oklch(0.5 0.18 250);
-  --color-accent: oklch(0.7 0.15 320);
-  
-  --color-zinc-950: oklch(0.12 0 0);
-  --color-zinc-900: oklch(0.15 0 0);
-  --color-zinc-800: oklch(0.2 0 0);
-  --color-zinc-700: oklch(0.3 0 0);
-  
-  --radius-xl: 1rem;
-  --radius-2xl: 1.5rem;
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+
+  --color-bg-main: var(--bg-main);
+  --color-bg-sidebar: var(--bg-sidebar);
+  --color-bg-panel: var(--bg-panel);
+  --color-bg-card: var(--bg-card);
+  --color-bg-hover: var(--bg-hover);
+  --color-bg-input: var(--bg-input);
+
+  --color-border-main: var(--border-main);
+  --color-border-strong: var(--border-strong);
+
+  --color-text-main: var(--text-main);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-renamed: var(--renamed);
+
+  --font-mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --primary: oklch(0.55 0.19 258);
+  --primary-hover: oklch(0.49 0.2 258);
+  --primary-soft: oklch(0.55 0.19 258 / 0.12);
+
+  --bg-main: #f6f7f9;
+  --bg-sidebar: #eef0f4;
+  --bg-panel: #fbfcfd;
+  --bg-card: #ffffff;
+  --bg-hover: #e5e8ee;
+  --bg-input: #ffffff;
+
+  --border-main: #dce0e6;
+  --border-strong: #c5cbd4;
+
+  --text-main: #181a1f;
+  --text-secondary: #434954;
+  --text-muted: #666e7b;
+
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --info: #0369a1;
+  --renamed: #7e22ce;
+
+  --diff-add-bg: rgba(22, 163, 74, 0.11);
+  --diff-add-gutter: rgba(22, 163, 74, 0.18);
+  --diff-del-bg: rgba(220, 38, 38, 0.10);
+  --diff-del-gutter: rgba(220, 38, 38, 0.17);
+  --diff-hunk-bg: rgba(3, 105, 161, 0.08);
+  --diff-hunk-text: #0369a1;
+
+  --scrollbar-thumb: rgba(100, 108, 122, 0.42);
+  --scrollbar-track: transparent;
+  accent-color: var(--primary);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --primary: oklch(0.66 0.18 258);
+  --primary-hover: oklch(0.72 0.17 258);
+  --primary-soft: oklch(0.66 0.18 258 / 0.16);
+
+  --bg-main: #111216;
+  --bg-sidebar: #16181d;
+  --bg-panel: #14161b;
+  --bg-card: #1b1e24;
+  --bg-hover: #252932;
+  --bg-input: #0e1013;
+
+  --border-main: #2a2e38;
+  --border-strong: #3a404d;
+
+  --text-main: #eaedf2;
+  --text-secondary: #bcc3cf;
+  --text-muted: #8b93a2;
+
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #38bdf8;
+  --renamed: #c084fc;
+
+  --diff-add-bg: rgba(74, 222, 128, 0.11);
+  --diff-add-gutter: rgba(74, 222, 128, 0.16);
+  --diff-del-bg: rgba(248, 113, 113, 0.12);
+  --diff-del-gutter: rgba(248, 113, 113, 0.18);
+  --diff-hunk-bg: rgba(56, 189, 248, 0.09);
+  --diff-hunk-text: #7dd3fc;
+
+  --scrollbar-thumb: rgba(145, 154, 171, 0.36);
+  --scrollbar-track: transparent;
 }
 
 @layer base {
-  body {
-    @apply bg-zinc-950 text-zinc-100 antialiased;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  html,
+  body,
+  #root {
+    height: 100%;
     overflow: hidden;
+  }
+
+  body {
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  [role="button"],
+  [role="tab"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -1px;
   }
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Electron macOS frameless window drag regions */
+.app-drag {
+  -webkit-app-region: drag;
 }
 
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
+.app-no-drag {
+  -webkit-app-region: no-drag;
 }
 
-::-webkit-scrollbar-thumb {
-  @apply bg-zinc-800 rounded-full hover:bg-zinc-700;
+/* Standard thin scrollbar styling with fallback */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-/* Glassmorphism Classes */
-.glass {
-  @apply bg-white/5 backdrop-blur-md border border-white/10;
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
 }
 
-.glass-dark {
-  @apply bg-black/20 backdrop-blur-xl border border-white/5;
+/* Native modal dialog top-layer rules & scroll containment */
+dialog.gd-dialog {
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  max-width: min(92vw, 760px);
+  max-height: 88vh;
+  overflow: hidden;
+  transition: opacity 0.14s ease-out, transform 0.14s ease-out, display 0.14s allow-discrete, overlay 0.14s allow-discrete;
 }
 
-/* Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
+dialog.gd-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.gd-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+@starting-style {
+  dialog.gd-dialog[open] {
+    opacity: 0;
+    transform: scale(0.98) translateY(-4px);
+  }
+}
+
+dialog.gd-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Command palette top-anchored dialog */
+dialog.gd-palette {
+  margin: 10vh auto auto;
+  width: min(92vw, 520px);
+  max-height: 72vh;
+}
+
+/* Accessible tab underline indicator tied to aria-selected */
+[role="tab"] {
+  position: relative;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 4px 0 4px;
+  border-block-end: 2px solid var(--primary);
+}
+
+/* Scrollable tablist without visible ugly scrollbar */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Compact diff table */
+.diff-line-add {
+  background-color: var(--diff-add-bg);
+}
+
+.diff-gutter-add {
+  background-color: var(--diff-add-gutter);
+}
+
+.diff-line-del {
+  background-color: var(--diff-del-bg);
+}
+
+.diff-gutter-del {
+  background-color: var(--diff-del-gutter);
+}
+
+.diff-line-hunk {
+  background-color: var(--diff-hunk-bg);
+  color: var(--diff-hunk-text);
+}
+
+/* Subtle panel fade-in */
+@keyframes gdFadeIn {
+  from { opacity: 0; transform: translateY(2px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-in {
-  animation: fadeIn 0.2s ease-out forwards;
+  animation: gdFadeIn 0.14s ease-out;
 }

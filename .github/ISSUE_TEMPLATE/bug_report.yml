@@ -1,0 +1,29 @@
+name: Bug Report
+description: Report a bug or crash in GitDock
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open repository ...
+        2. Click ...
+        3. See error ...
+    validations:
+      required: true
+  - type: textarea
+    id: info
+    attributes:
+      label: System Info
+      description: Paste from Settings → About → Copy Info (remove any private repo names or paths).
+    validations:
+      required: true

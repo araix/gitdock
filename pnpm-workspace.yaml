@@ -1,0 +1,10 @@
+nodeLinker: hoisted
+blockExoticSubdeps: false
+ignoreScripts: false
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+  keytar: true
+overrides:
+  'extract-zip>yauzl': ^3.3.1

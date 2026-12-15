@@ -1,4 +1,7 @@
 import { Octokit } from '@octokit/rest';
+import { normalizeBaseUrl } from './utils.js';
+
+const REQUEST_TIMEOUT_MS = 15000;
 
 class GitHubAPI {
   constructor(accountManager) {
@@ -6,21 +9,21 @@ class GitHubAPI {
   }
 
   async getClient(accountId) {
+    const account = await this.accountManager.getAccount(accountId);
+    if (!account) throw new Error('Account not found');
     const token = await this.accountManager.getToken(accountId);
-    if (!token) throw new Error('Token not found');
-    return new Octokit({ auth: token });
-  }
+    if (!token) throw new Error('Access token not found in keychain');
 
-  async getUserRepos(accountId) {
-    const octokit = await this.getClient(accountId);
-    const response = await octokit.repos.listForAuthenticatedUser();
-    return response.data;
-  }
+    const host = account.baseUrl ? normalizeBaseUrl(account.baseUrl) : null;
+    const isEnterprise = host && !host.includes('github.com');
 
-  async getOrgRepos(accountId, org) {
-    const octokit = await this.getClient(accountId);
-    const response = await octokit.repos.listForOrg({ org });
-    return response.data;
+    return new Octokit({
+      auth: token,
+      ...(isEnterprise
+        ? { baseUrl: host.endsWith('/api/v3') ? host : `${host}/api/v3` }
+        : {}),
+      request: { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+    });
   }
 
   async createIssue(accountId, owner, repo, title, body = '') {
@@ -40,8 +43,10 @@ class GitHubAPI {
       owner,
       repo,
       state,
+      per_page: 50,
     });
-    return response.data;
+    // GitHub's issues endpoint includes PRs; filter them out
+    return (response.data || []).filter((item) => !item.pull_request);
   }
 
   async getPullRequests(accountId, owner, repo, state = 'open') {
@@ -50,8 +55,9 @@ class GitHubAPI {
       owner,
       repo,
       state,
+      per_page: 50,
     });
-    return response.data;
+    return response.data || [];
   }
 
   async createPullRequest(accountId, owner, repo, title, head, base, body = '') {
