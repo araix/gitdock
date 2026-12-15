@@ -58,6 +58,7 @@ module.exports = {
       config: {
         options: {
           name: 'gitdock',
+          bin: 'GitDock',
           productName: 'GitDock',
           genericName: 'Git Client',
           categories: ['Development'],
@@ -71,6 +72,7 @@ module.exports = {
       config: {
         options: {
           name: 'gitdock',
+          bin: 'GitDock',
           productName: 'GitDock',
           genericName: 'Git Client',
           categories: ['Development'],
